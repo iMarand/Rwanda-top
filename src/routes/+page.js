@@ -3,7 +3,7 @@ export const ssr = true;
 
 export async function load({ fetch, params }) {
     try {
-        const res = await fetch("/api/soccer/20250820");
+        const res = await fetch("/api/soccer/20250821");
 		const data = await res.json();
 
         return {

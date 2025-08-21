@@ -9,7 +9,7 @@
 
 
 	$shared = page.data;
-	// console.log($shared);
+	console.log($shared);
 
 
 </script>
@@ -22,7 +22,9 @@
 			<Aside />
 		</main>
 		<main class="w-full p-6">
-			{@render children()}
+			{#key page.params}
+				{@render children()}
+			{/key}
 		</main>
 	</section>
 </div>

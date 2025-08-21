@@ -1,225 +1,329 @@
 <script>
-  import { CROSSDATA as shared } from "$lib/shared";
-  
-  let stages = $state([]);
-  let selectedStageId = $state(null);
-  let popularCountries = $state([
-    { name: 'Germany', count: 220, flag: '🇩🇪' },
-    { name: 'France', count: 190, flag: '🇫🇷' },
-    { name: 'Spain', count: 310, flag: '🇪🇸' },
-    { name: 'England', count: 215, flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
-    { name: 'Italy', count: 160, flag: '🇮🇹' }
-  ]);
+    import { CROSSDATA as shared } from "$lib/shared";
+    import { page } from '$app/stores';
+    import { goto } from '$app/navigation';
+    import { browser } from '$app/environment';
 
-  // Extract stages from the shared data using $effect
-//   $effect(() => {
-    if ($shared.data && $shared.data.Stages) {
-      stages = $shared.data.Stages.map(stage => ({
-        id: stage.Sid,
-        name: stage.Snm,
-        competition: stage.CompN,
-        country: stage.Cnm || stage.CompD,
-        eventCount: stage.Events ? stage.Events.length : 0,
-        badge: stage.badgeUrl,
-        color: stage.firstColor,
-        code: stage.Scd
-      }));
-    }
-//   });
+    let countries = $state([]);
+    let expandedCountries = $state(new Set());
+    let selectedLeague = $state(null);
 
-  function selectStage(stageId) {
-    selectedStageId = selectedStageId === stageId ? null : stageId;
-  }
-
-  function getCompetitionIcon(compName) {
-    const icons = {
-      'Champions League': '🏆',
-      'Europa League': '🥈',
-      'Premier League': '⚽',
-      'La Liga': '🇪🇸',
-      'Serie A': '🇮🇹',
-      'Bundesliga': '🇩🇪',
-      'Ligue 1': '🇫🇷'
-    };
-    return icons[compName] || '⚽';
-  }
-
-  function getCountryFlag(countryName) {
-    const flags = {
-      'England': '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
-      'Germany': '🇩🇪',
-      'France': '🇫🇷',
-      'Spain': '🇪🇸',
-      'Italy': '🇮🇹',
-      'Portugal': '🇵🇹',
-      'Netherlands': '🇳🇱',
-      'Belgium': '🇧🇪',
-      'Turkey': '🇹🇷',
-      'Brazil': '🇧🇷',
-      'Argentina': '🇦🇷',
-      'Mexico': '🇲🇽',
-      'USA': '🇺🇸',
-      'Japan': '🇯🇵'
-    };
-    return flags[countryName] || '🏴';
-  }
-
-  // Group stages by country
-  let stagesByCountry = $derived(() => {
-    const grouped = {};
-    stages.forEach(stage => {
-      const country = stage.country || 'Other';
-      if (!grouped[country]) {
-        grouped[country] = [];
-      }
-      grouped[country].push(stage);
+    let currentMatch = $derived(() => {
+        if (browser && $page.url.searchParams.has('match')) {
+            return $page.url.searchParams.get('match');
+        }
+        return null;
     });
-    return grouped;
-  });
 
-  // Get total event count
-  let totalEvents = $derived(() => {
-    return stages.reduce((total, stage) => total + stage.eventCount, 0);
-  });
+    if ($shared.data && $shared.data.Stages) {
+        processStagesData();
+        
+        if (currentMatch()) {
+            const parts = currentMatch().split('-');
+            if (parts.length >= 2) {
+                const countryName = parts[1];
+                expandedCountries.add(countryName.toLowerCase());
+            }
+        }
+    }
+
+    function processStagesData() {
+        const countryMap = new Map();
+        
+        $shared.data.Stages.forEach(stage => {
+            const countryName = stage.CompD || stage.Cnm || 'International';
+            const countryKey = countryName.toLowerCase();
+            
+            if (!countryMap.has(countryKey)) {
+                countryMap.set(countryKey, {
+                    name: countryName,
+                    key: countryKey,
+                    flag: getCountryFlag(countryName),
+                    divisions: [],
+                    totalMatches: 0
+                });
+            }
+            
+            const country = countryMap.get(countryKey);
+            
+            const isQualification = stage.Snm.toLowerCase().includes('qualification') || 
+                                  stage.Snm.toLowerCase().includes('playoff') ||
+                                  stage.Snm.toLowerCase().includes('qualifying');
+            
+            const division = {
+                id: stage.Sid,
+                name: stage.Snm,
+                competition: stage.CompN,
+                code: stage.Scd,
+                badge: stage.badgeUrl,
+                color: stage.firstColor,
+                eventCount: stage.Events ? stage.Events.length : 0,
+                isQualification: isQualification,
+                type: isQualification ? 'qualification' : 'division'
+            };
+            
+            country.divisions.push(division);
+            country.totalMatches += division.eventCount;
+        });
+        
+        countries = Array.from(countryMap.values()).sort((a, b) => {
+            if (b.totalMatches !== a.totalMatches) {
+                return b.totalMatches - a.totalMatches;
+            }
+            return a.name.localeCompare(b.name);
+        });
+        
+        countries.forEach(country => {
+            country.divisions.sort((a, b) => {
+                if (a.isQualification !== b.isQualification) {
+                    return a.isQualification ? 1 : -1;
+                }
+                return b.eventCount - a.eventCount;
+            });
+        });
+    }
+
+    function toggleCountry(countryKey) {
+        if (expandedCountries.has(countryKey)) {
+            expandedCountries.delete(countryKey);
+        } else {
+            expandedCountries.add(countryKey);
+        }
+        expandedCountries = new Set(expandedCountries);
+    }
+
+    function selectLeague(country, division) {
+        selectedLeague = {
+            country: country.key,
+            division: division.id,
+            name: division.name
+        };
+        
+        const matchParam = `football-${country.key}-${division.code}`;
+        const url = new URL(window.location);
+        url.searchParams.set('match', matchParam);
+        goto(url.toString(), { replaceState: true });
+    }
+
+    function getCountryFlag(countryName) {
+        const flags = {
+            'England': '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+            'Germany': '🇩🇪',
+            'France': '🇫🇷',
+            'Spain': '🇪🇸',
+            'Italy': '🇮🇹',
+            'Portugal': '🇵🇹',
+            'Netherlands': '🇳🇱',
+            'Belgium': '🇧🇪',
+            'Turkey': '🇹🇷',
+            'Brazil': '🇧🇷',
+            'Argentina': '🇦🇷',
+            'Mexico': '🇲🇽',
+            'USA': '🇺🇸',
+            'Japan': '🇯🇵',
+            'Scotland': '🏴󠁧󠁢󠁳󠁣󠁴󠁿',
+            'Wales': '🏴󠁧󠁢󠁷󠁬󠁳󠁿',
+            'Poland': '🇵🇱',
+            'Croatia': '🇭🇷',
+            'Greece': '🇬🇷',
+            'Switzerland': '🇨🇭',
+            'Austria': '🇦🇹',
+            'Czech Republic': '🇨🇿',
+            'Slovakia': '🇸🇰',
+            'Romania': '🇷🇴',
+            'Bulgaria': '🇧🇬',
+            'Serbia': '🇷🇸',
+            'Bosnia and Herzegovina': '🇧🇦',
+            'North Macedonia': '🇲🇰',
+            'Slovenia': '🇸🇮',
+            'Norway': '🇳🇴',
+            'Sweden': '🇸🇪',
+            'Denmark': '🇩🇰',
+            'Finland': '🇫🇮',
+            'Iceland': '🇮🇸',
+            'Ukraine': '🇺🇦',
+            'Russia': '🇷🇺',
+            'Israel': '🇮🇱',
+            'Cyprus': '🇨🇾',
+            'Malta': '🇲🇹',
+            'Gibraltar': '🇬🇮',
+            'UEFA': '🏆',
+            'International': '🌍'
+        };
+        return flags[countryName] || '🏴';
+    }
+
+    function getCompetitionIcon(compName, isQualification = false) {
+        if (isQualification) return '📋';
+        
+        const icons = {
+            'Champions League': '🏆',
+            'Europa League': '🥈',
+            'Europa Conference League': '🥉',
+            'Premier League': '👑',
+            'Championship': '⭐',
+            'La Liga': '🇪🇸',
+            'Serie A': '🇮🇹',
+            'Bundesliga': '🇩🇪',
+            'Ligue 1': '🇫🇷',
+            'Primeira Liga': '🇵🇹',
+            'Eredivisie': '🇳🇱'
+        };
+        return icons[compName] || '⚽';
+    }
+
+    let totalLeagues = $derived(() => countries.reduce((sum, country) => sum + country.divisions.length, 0));
+    let totalMatches = $derived(() => countries.reduce((sum, country) => sum + country.totalMatches, 0));
+    let liveMatches = $derived(() => {
+        let count = 0;
+        countries.forEach(country => {
+            country.divisions.forEach(division => {
+                if ($shared.data && $shared.data.Stages) {
+                    const stage = $shared.data.Stages.find(s => s.Sid === division.id);
+                    if (stage && stage.Events) {
+                        count += stage.Events.filter(event => 
+                            event.Eps && event.Eps.includes("'") || event.Eps === "LIVE"
+                        ).length;
+                    }
+                }
+            });
+        });
+        return count;
+    });
 </script>
 
-<aside class="w-72 bg-white border-r border-gray-200 p-4 h-full overflow-y-auto">
-  <!-- Leagues Section -->
-  <section class="mb-6">
-    <header class="flex items-center justify-between mb-3">
-      <h2 class="text-sm font-semibold text-gray-800">Leagues</h2>
-      <span class="text-xs text-gray-500">{stages.length} leagues, {totalEvents()} matches</span>
-    </header>
-    
-    <nav>
-      <ul class="space-y-1">
-        {#each stages as stage}
-          <li>
-            <button 
-              class="w-full flex items-center justify-between p-2 text-xs rounded-md hover:bg-gray-50 transition-colors {selectedStageId === stage.id ? 'bg-blue-50 border-l-2 border-blue-500' : ''}"
-              onclick={() => selectStage(stage.id)}
-            >
-              <div class="flex items-center gap-2">
-                <div class="w-6 h-6 flex items-center justify-center">
-                  {#if stage.badge}
-                    <img 
-                      src="https://lsm-static-prod.livescore.com/medium/{stage.badge}" 
-                      alt={stage.competition}
-                      class="w-4 h-4 object-contain"
-                      onerror={(e) => {
-                        e.target.style.display = 'none';
-                        e.target.nextElementSibling.style.display = 'block';
-                      }}
-                    />
-                    <span class="text-sm hidden">{getCompetitionIcon(stage.competition)}</span>
-                  {:else}
-                    <span class="text-sm">{getCompetitionIcon(stage.competition)}</span>
-                  {/if}
-                </div>
-                <div class="text-left flex-1 min-w-0">
-                  <div class="text-gray-700 font-medium truncate">{stage.competition}</div>
-                  <div class="text-gray-500 text-xs flex items-center gap-1">
-                    <span>{getCountryFlag(stage.country)}</span>
-                    <span class="truncate">{stage.country}</span>
-                  </div>
-                </div>
-              </div>
-              <div class="flex items-center gap-1 flex-shrink-0">
-                <span class="text-gray-500">{stage.eventCount}</span>
-                <svg class="w-3 h-3 text-gray-400 transform transition-transform {selectedStageId === stage.id ? 'rotate-90' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                </svg>
-              </div>
-            </button>
-
-            <!-- Expanded Stage Details -->
-            {#if selectedStageId === stage.id}
-              <div class="mt-2 ml-4 p-3 bg-gray-50 rounded-md border-l-2 border-blue-200">
-                <div class="space-y-2 text-xs">
-                  <div class="flex justify-between">
-                    <span class="text-gray-600">League Code:</span>
-                    <span class="font-mono text-gray-800">{stage.code}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="text-gray-600">Stage ID:</span>
-                    <span class="font-mono text-gray-800">{stage.id}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="text-gray-600">Country:</span>
-                    <span class="text-gray-800">{stage.country}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="text-gray-600">Matches:</span>
-                    <span class="font-semibold text-blue-600">{stage.eventCount} active</span>
-                  </div>
-                  {#if stage.color}
-                    <div class="flex justify-between items-center">
-                      <span class="text-gray-600">Theme:</span>
-                      <div class="flex items-center gap-2">
-                        <div class="w-3 h-3 rounded-full" style="background-color: #{stage.color}"></div>
-                        <span class="font-mono text-xs text-gray-600">#{stage.color}</span>
-                      </div>
-                    </div>
-                  {/if}
-                </div>
-              </div>
+<aside class="w-80 bg-white border-r border-gray-200 h-full overflow-hidden flex flex-col">
+    <header class="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-indigo-50">
+        <section class="flex items-center justify-between mb-3">
+            <h1 class="text-lg font-bold text-gray-900">Live Scores</h1>
+            {#if liveMatches > 0}
+                <span class="bg-red-100 text-red-700 text-xs font-semibold px-2 py-1 rounded-full flex items-center gap-1">
+                    <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                    {liveMatches} LIVE
+                </span>
             {/if}
-          </li>
-        {/each}
-      </ul>
-    </nav>
-  </section>
-
-  <!-- Countries Section -->
-  <section>
-    <header class="flex items-center justify-between mb-3">
-      <h2 class="text-sm font-semibold text-gray-800">Countries</h2>
-      <span class="text-xs text-gray-500">{Object.keys(stagesByCountry).length} countries</span>
+        </section>
+        
+        <section class="grid grid-cols-3 gap-2 text-center text-xs">
+            <figure class="bg-white rounded p-2 border">
+                <strong class="font-semibold text-gray-900">{countries.length}</strong>
+                <figcaption class="text-gray-600">Countries</figcaption>
+            </figure>
+            <figure class="bg-white rounded p-2 border">
+                <strong class="font-semibold text-blue-600">{totalLeagues()}</strong>
+                <figcaption class="text-gray-600">Leagues</figcaption>
+            </figure>
+            <figure class="bg-white rounded p-2 border">
+                <strong class="font-semibold text-green-600">{totalMatches()}</strong>
+                <figcaption class="text-gray-600">Matches</figcaption>
+            </figure>
+        </section>
     </header>
-    
-    <nav>
-      <ul class="space-y-1">
-        {#each Object.entries(stagesByCountry) as [country, countryStages]}
-          <li>
-            <button class="w-full flex items-center justify-between p-2 text-xs rounded-md hover:bg-gray-50 transition-colors">
-              <div class="flex items-center gap-2">
-                <span class="text-sm">{getCountryFlag(country)}</span>
-                <div class="text-left">
-                  <div class="text-gray-700 font-medium">{country}</div>
-                  <div class="text-gray-500 text-xs">{countryStages.length} leagues</div>
-                </div>
-              </div>
-              <div class="flex items-center gap-1">
-                <span class="text-gray-500">{countryStages.reduce((sum, stage) => sum + stage.eventCount, 0)}</span>
-                <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                </svg>
-              </div>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    </nav>
-  </section>
 
-  <!-- Quick Stats -->
-  <section class="mt-6 pt-4 border-t border-gray-100">
-    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-3">
-      <h3 class="text-xs font-semibold text-gray-700 mb-2">Quick Stats</h3>
-      <div class="space-y-1 text-xs">
-        <div class="flex justify-between">
-          <span class="text-gray-600">Total Leagues:</span>
-          <span class="font-semibold text-gray-900">{stages.length}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-600">Total Matches:</span>
-          <span class="font-semibold text-blue-600">{totalEvents()}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-600">Countries:</span>
-          <span class="font-semibold text-gray-900">{Object.keys(stagesByCountry()).length}</span>
-        </div>
-      </div>
-    </div>
-  </section>
+    <main class="flex-1 overflow-y-auto p-2">
+        <nav>
+            <ul class="space-y-1">
+                {#each countries as country}
+                    <li>
+                        <button class="w-full flex items-center justify-between p-3 text-sm rounded-lg hover:bg-gray-50 transition-colors border-b border-gray-50" onclick={() => toggleCountry(country.key)}>
+                            <div class="flex items-center gap-3">
+                                <span class="text-lg">{country.flag}</span>
+                                <div class="text-left">
+                                    <p class="font-semibold text-gray-900">{country.name}</p>
+                                    <small class="text-xs text-gray-500">
+                                        {country.divisions.length} leagues • {country.totalMatches} matches
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                {#if country.totalMatches > 0}
+                                    <span class="bg-blue-100 text-blue-700 text-xs font-medium px-2 py-1 rounded-full">
+                                        {country.totalMatches}
+                                    </span>
+                                {/if}
+                                <svg class="w-4 h-4 text-gray-400 transform transition-transform {expandedCountries.has(country.key) ? 'rotate-90' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                                </svg>
+                            </div>
+                        </button>
+
+                        {#if expandedCountries.has(country.key)}
+                            <section class="ml-4 mt-1 space-y-1">
+                                {#each country.divisions.filter(d => !d.isQualification) as division}
+                                    <button class="w-full flex items-center justify-between p-2 text-xs rounded-md hover:bg-blue-50 transition-colors group {currentMatch() === `football-${country.key}-${division.code}` ? 'bg-blue-100 border-l-3 border-blue-500' : ''}" onclick={() => selectLeague(country, division)}>
+                                        <div class="flex items-center gap-2 flex-1 min-w-0">
+                                            <figure class="w-6 h-6 flex items-center justify-center flex-shrink-0">
+                                                {#if division.badge}
+                                                    <img src="https://lsm-static-prod.livescore.com/medium/{division.badge}" alt={division.competition} class="w-4 h-4 object-contain" onerror={(e) => { e.target.style.display = 'none'; e.target.nextElementSibling.style.display = 'block'; }} />
+                                                    <span class="text-sm hidden">{getCompetitionIcon(division.competition, division.isQualification)}</span>
+                                                {:else}
+                                                    <span class="text-sm">{getCompetitionIcon(division.competition, division.isQualification)}</span>
+                                                {/if}
+                                            </figure>
+                                            <div class="text-left flex-1 min-w-0">
+                                                <p class="font-medium text-gray-800 truncate">{division.competition}</p>
+                                                {#if division.name !== division.competition}
+                                                    <small class="text-gray-500 text-xs truncate">{division.name}</small>
+                                                {/if}
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            {#if division.eventCount > 0}
+                                                <span class="bg-green-100 text-green-700 text-xs font-medium px-2 py-1 rounded-full">
+                                                    {division.eventCount}
+                                                </span>
+                                            {/if}
+                                            <svg class="w-3 h-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                                            </svg>
+                                        </div>
+                                    </button>
+                                {/each}
+
+                                {#if country.divisions.some(d => d.isQualification)}
+                                    <article class="pt-2 border-t border-gray-100 mt-2">
+                                        <h3 class="text-xs text-gray-500 font-medium mb-1 px-2">Qualifications</h3>
+                                        {#each country.divisions.filter(d => d.isQualification) as division}
+                                            <button class="w-full flex items-center justify-between p-2 text-xs rounded-md hover:bg-orange-50 transition-colors group {currentMatch() === `football-${country.key}-${division.code}` ? 'bg-orange-100 border-l-3 border-orange-500' : ''}" onclick={() => selectLeague(country, division)}>
+                                                <div class="flex items-center gap-2 flex-1 min-w-0">
+                                                    <span class="w-6 h-6 flex items-center justify-center flex-shrink-0 text-sm">📋</span>
+                                                    <div class="text-left flex-1 min-w-0">
+                                                        <p class="font-medium text-gray-800 truncate">{division.competition}</p>
+                                                        <small class="text-gray-500 text-xs truncate">{division.name}</small>
+                                                    </div>
+                                                </div>
+                                                <div class="flex items-center gap-1 flex-shrink-0">
+                                                    {#if division.eventCount > 0}
+                                                        <span class="bg-orange-100 text-orange-700 text-xs font-medium px-2 py-1 rounded-full">
+                                                            {division.eventCount}
+                                                        </span>
+                                                    {/if}
+                                                    <svg class="w-3 h-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                                                    </svg>
+                                                </div>
+                                            </button>
+                                        {/each}
+                                    </article>
+                                {/if}
+                            </section>
+                        {/if}
+                    </li>
+                {/each}
+            </ul>
+        </nav>
+    </main>
+
+    <footer class="p-3 border-t border-gray-100 bg-gray-50">
+        <section class="text-xs text-gray-600 text-center">
+            {#if currentMatch()}
+                <p class="font-medium text-blue-600 mb-1">
+                    Viewing: {currentMatch().replace(/-/g, ' ').toUpperCase()}
+                </p>
+            {/if}
+            <p>
+                Live football scores and fixtures
+            </p>
+        </section>
+    </footer>
 </aside>
