@@ -1,0 +1,9 @@
+https://prod-cdn-mev-api.livescore.com/
+https://prod-cdn-mev-api.livescore.com/v1
+https://prod-cdn-mev-api.livescore.com/v1/api
+https://prod-cdn-mev-api.livescore.com/v1/api/app
+https://prod-cdn-mev-api.livescore.com/v1/api/app/date
+https://prod-cdn-mev-api.livescore.com/v1/api/app/date/soccer
+https://prod-cdn-mev-api.livescore.com/v1/api/app/date/soccer/20250819
+https://prod-cdn-mev-api.livescore.com/v1/api/app/date/soccer/20250819/2
+https://prod-cdn-mev-api.livescore.com/v1/api/app/date/soccer/20250819/2?locale=en

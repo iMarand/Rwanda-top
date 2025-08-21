@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Match Previews</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #1c1e21;
+            margin: 0;
+            padding: 20px;
+        }
+        .filter-container {
+            max-width: 800px;
+            margin: 0 auto 20px auto;
+            padding: 15px;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+        }
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .filter-group label {
+            font-size: 0.8em;
+            color: #606770;
+            margin-bottom: 5px;
+        }
+        .filter-group select, .filter-group input {
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #dddfe2;
+            background-color: #f5f6f7;
+        }
+        .status-filters button, #clear-filters, #fetch-data {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 6px;
+            background-color: #e4e6eb;
+            color: #1c1e21;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .status-filters button.active, #clear-filters:hover, #fetch-data:hover {
+            background-color: #1877f2;
+            color: #ffffff;
+        }
+        #fetch-data {
+            background-color: #42b883;
+            color: white;
+        }
+        #fetch-data:hover {
+            background-color: #369870;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background-color: #e4e6eb;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .progress-fill {
+            height: 100%;
+            background-color: #1877f2;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        .stage {
+            border-bottom: 1px solid #dddfe2;
+        }
+        .stage:last-child {
+            border-bottom: none;
+        }
+        .stage-header {
+            display: flex;
+            align-items: center;
+            padding: 12px 16px;
+            background-color: #f5f6f7;
+            border-bottom: 1px solid #dddfe2;
+        }
+        .stage-header img {
+            width: 24px;
+            height: 24px;
+            margin-right: 12px;
+        }
+        .stage-header h2 {
+            margin: 0;
+            font-size: 1.1em;
+            font-weight: 600;
+        }
+        .event {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            padding: 16px;
+            border-bottom: 1px solid #e9ebee;
+            cursor: pointer;
+            transition: background-color 0.2s ease-in-out;
+        }
+        .event:hover {
+            background-color: #f5f6f7;
+        }
+        .event:last-child {
+            border-bottom: none;
+        }
+        .team {
+            display: flex;
+            align-items: center;
+            font-size: 1em;
+            font-weight: 500;
+        }
+        .team-name {
+            flex-grow: 1;
+        }
+        .team.team1 {
+            justify-content: flex-start;
+            text-align: right;
+        }
+        .team.team2 {
+            justify-content: flex-end;
+            text-align: left;
+        }
+        .team img {
+            width: 28px;
+            height: 28px;
+            margin: 0 10px;
+        }
+        .match-details {
+            text-align: center;
+            padding: 0 15px;
+        }
+        .time, .status {
+            font-size: 0.85em;
+            color: #606770;
+            white-space: nowrap;
+        }
+        .score {
+            font-size: 1.2em;
+            font-weight: 700;
+            margin: 4px 0;
+        }
+        .loading, .error, .no-results {
+            text-align: center;
+            padding: 40px;
+            font-size: 1.2em;
+            color: #606770;
+        }
+
+        /* Modal Styles */
+        body.modal-open {
+            overflow: hidden;
+        }
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1000; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%;
+            overflow: auto; 
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 10% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            max-width: 600px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            position: relative;
+        }
+        .close-button {
+            color: #aaa;
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .close-button:hover,
+        .close-button:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        #modal-body h3 {
+            text-align: center;
+            color: #1c1e21;
+        }
+        #modal-body .modal-teams {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            text-align: center;
+        }
+        #modal-body .modal-team {
+            width: 40%;
+        }
+        #modal-body .modal-team img {
+            width: 50px;
+            height: 50px;
+        }
+        #modal-body .modal-score {
+            font-size: 2em;
+            font-weight: bold;
+        }
+        #modal-body .modal-details {
+            text-align: center;
+            margin-top: 15px;
+            color: #606770;
+        }
+        #modal-body .broadcasters {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid #dddfe2;
+        }
+        #modal-body .broadcasters h4 {
+            margin-bottom: 10px;
+        }
+        #modal-body .broadcasters ul {
+            list-style: none;
+            padding: 0;
+        }
+        #modal-body .broadcasters li {
+            background-color: #f5f6f7;
+            padding: 8px;
+            border-radius: 4px;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="filter-container">
+        <button id="fetch-data">Fetch Latest Data (10 days)</button>
+        <button id="fetch-month" style="margin-left: 10px; background-color: #6c757d;">Fetch Full Month</button>
+        <div class="filter-group status-filters">
+            <label>Status</label>
+            <div>
+                <button id="filter-all" class="active">All</button>
+                <button id="filter-live">Live</button>
+                <button id="filter-upcoming">Upcoming</button>
+                <button id="filter-finished">Finished</button>
+            </div>
+        </div>
+        <div class="filter-group">
+            <label for="league-filter">League</label>
+            <select id="league-filter">
+                <option value="all">All Leagues</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label for="date-filter">Date</label>
+            <input type="date" id="date-filter">
+        </div>
+        <button id="clear-filters" style="margin-left: auto;">Clear Filters</button>
+        <div class="progress-bar" id="progress-bar" style="display: none;">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+    </div>
+
+    <div class="container" id="container">
+        <div class="loading">Click "Fetch Latest Data" to load matches...</div>
+    </div>
+
+    <!-- Modal HTML Structure -->
+    <div id="matchModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <script>
+        let allMatchData = null; // Store the original full dataset
+        let isFetching = false;
+
+        document.addEventListener("DOMContentLoaded", () => {
+            setupModal();
+            setupFilters();
+            setupFetchButton();
+        });
+
+        function setupFetchButton() {
+            document.getElementById('fetch-data').addEventListener('click', () => fetchAndRenderMatches(false));
+            document.getElementById('fetch-month').addEventListener('click', () => fetchAndRenderMatches(true));
+        }
+
+        // Get current date and generate date range (optimized for faster loading)
+        function getDateRange(fullMonth = false) {
+            const today = new Date();
+            const dates = [];
+            
+            if (fullMonth) {
+                // Full month range (original behavior)
+                const year = today.getFullYear();
+                const month = today.getMonth();
+                const firstDayOfMonth = new Date(year, month, 1);
+                
+                // Add all dates from first of month to today + 2 days
+                const current = new Date(firstDayOfMonth);
+                const endDate = new Date(today);
+                endDate.setDate(today.getDate() + 2);
+                
+                while (current <= endDate) {
+                    dates.push(formatDateForAPI(current));
+                    current.setDate(current.getDate() + 1);
+                }
+            } else {
+                // Quick range: last 7 days + today + next 2 days
+                for (let i = -7; i <= 2; i++) {
+                    const date = new Date(today);
+                    date.setDate(today.getDate() + i);
+                    dates.push(formatDateForAPI(date));
+                }
+            }
+            
+            return dates;
+        }
+
+        function formatDateForAPI(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}${month}${day}`;
+        }
+
+        async function fetchFromAPI(dateStr, timezone) {
+            const url = `https://prod-cdn-mev-api.livescore.com/v1/api/app/date/soccer/${dateStr}/${timezone}?locale=en`;
+            
+            try {
+                const response = await fetch(url, {
+                    method: 'GET',
+                    mode: 'no-cors'
+                });
+                
+                // Since we're using no-cors, we can't access the response directly
+                // This is a limitation - no-cors mode doesn't allow reading response data
+                // We'll need to use a different approach
+                console.warn('no-cors mode prevents reading response data');
+                return null;
+            } catch (error) {
+                console.error(`Error fetching data for ${dateStr}:`, error);
+                return null;
+            }
+        }
+
+        async function fetchWithProxy(dateStr, timezone) {
+            // Alternative approach using a public CORS proxy
+            const url = `https://prod-cdn-mev-api.livescore.com/v1/api/app/date/soccer/${dateStr}/${timezone}?locale=en`;
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+            
+            try {
+                const response = await fetch(proxyUrl);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! Status: ${response.status}`);
+                }
+                const data = await response.json();
+                return data;
+            } catch (error) {
+                console.error(`Error fetching data for ${dateStr} (timezone ${timezone}):`, error);
+                return null;
+            }
+        }
+
+        async function fetchAndRenderMatches(fullMonth = false) {
+            if (isFetching) return;
+            isFetching = true;
+            
+            const container = document.getElementById('container');
+            const fetchButton = document.getElementById('fetch-data');
+            const fetchMonthButton = document.getElementById('fetch-month');
+            const progressBar = document.getElementById('progress-bar');
+            const progressFill = document.getElementById('progress-fill');
+            
+            fetchButton.disabled = true;
+            fetchMonthButton.disabled = true;
+            const originalText = fullMonth ? fetchMonthButton.textContent : fetchButton.textContent;
+            
+            if (fullMonth) {
+                fetchMonthButton.textContent = 'Fetching Full Month...';
+            } else {
+                fetchButton.textContent = 'Fetching 10 Days...';
+            }
+            
+            progressBar.style.display = 'block';
+            progressFill.style.width = '0%';
+            
+            container.innerHTML = `<div class="loading">Fetching ${fullMonth ? 'full month' : '10 days'} of match data...</div>`;
+            
+            try {
+                const dates = getDateRange(fullMonth);
+                const timezones = [1, 2]; // Both timezone parameters
+                const allData = { Stages: [] };
+                const stageMap = new Map(); // To merge stages with same name
+                
+                // Use Promise.allSettled for parallel requests (faster)
+                const promises = [];
+                
+                for (const dateStr of dates) {
+                    for (const timezone of timezones) {
+                        promises.push(
+                            fetchWithProxy(dateStr, timezone)
+                                .then(data => ({ data, dateStr, timezone }))
+                                .catch(error => ({ error, dateStr, timezone }))
+                        );
+                    }
+                }
+                
+                // Process results as they complete
+                const results = await Promise.allSettled(promises);
+                
+                results.forEach((result, index) => {
+                    if (result.status === 'fulfilled' && result.value.data) {
+                        const data = result.value.data;
+                        if (data.Stages) {
+                            // Merge stages
+                            data.Stages.forEach(stage => {
+                                const stageKey = `${stage.Cnm}-${stage.Snm}`;
+                                if (stageMap.has(stageKey)) {
+                                    // Merge events
+                                    const existingStage = stageMap.get(stageKey);
+                                    if (stage.Events) {
+                                        if (!existingStage.Events) existingStage.Events = [];
+                                        existingStage.Events.push(...stage.Events);
+                                    }
+                                } else {
+                                    stageMap.set(stageKey, { ...stage });
+                                }
+                            });
+                        }
+                    }
+                    
+                    // Update progress
+                    const progressPercent = ((index + 1) / results.length) * 100;
+                    progressFill.style.width = `${progressPercent}%`;
+                });
+                
+                // Convert map back to array
+                allData.Stages = Array.from(stageMap.values());
+                
+                // Sort events by date within each stage
+                allData.Stages.forEach(stage => {
+                    if (stage.Events) {
+                        stage.Events.sort((a, b) => a.Esd - b.Esd);
+                    }
+                });
+                
+                allMatchData = allData;
+                populateLeagueFilter(allMatchData);
+                renderData(allMatchData, container);
+                
+                if (allData.Stages.length === 0) {
+                    container.innerHTML = '<div class="no-results">No match data could be fetched. This may be due to CORS restrictions or API limitations.</div>';
+                }
+                
+            } catch (error) {
+                console.error("Error during data fetching:", error);
+                container.innerHTML = `<div class="error">Failed to load match data: ${error.message}<br><br>Note: This may be due to CORS restrictions. The LiveScore API may not allow direct browser access.</div>`;
+            } finally {
+                isFetching = false;
+                fetchButton.disabled = false;
+                fetchMonthButton.disabled = false;
+                fetchButton.textContent = 'Fetch Latest Data (10 days)';
+                fetchMonthButton.textContent = 'Fetch Full Month';
+                setTimeout(() => {
+                    progressBar.style.display = 'none';
+                }, 500);
+            }
+        }
+
+        function populateLeagueFilter(data) {
+            const leagueFilter = document.getElementById('league-filter');
+            // Clear existing options except "All Leagues"
+            leagueFilter.innerHTML = '<option value="all">All Leagues</option>';
+            
+            const leagues = new Set();
+            data.Stages.forEach(stage => {
+                leagues.add(stage.Snm);
+            });
+
+            [...leagues].sort().forEach(league => {
+                const option = document.createElement('option');
+                option.value = league;
+                option.textContent = league;
+                leagueFilter.appendChild(option);
+            });
+        }
+
+        function renderData(data, container) {
+            container.innerHTML = '';
+
+            if (!data.Stages || data.Stages.length === 0) {
+                container.innerHTML = `<div class="no-results">No matches found for the selected filters.</div>`;
+                return;
+            }
+            
+            data.Stages.forEach(stage => {
+                const stageElement = document.createElement('div');
+                stageElement.className = 'stage';
+
+                let stageHeaderHTML = `
+                    <div class="stage-header">
+                        ${stage.badgeUrl ? `<img src="https://lsm-static-prod.livescore.com/medium/${stage.badgeUrl}" alt="${stage.Snm}" onerror="this.style.display='none'">` : ''}
+                        <h2>${stage.Cnm} - ${stage.Snm}</h2>
+                    </div>`;
+                
+                const eventsContainer = document.createElement('div');
+                
+                if (stage.Events && stage.Events.length > 0) {
+                    stage.Events.forEach(event => {
+                        const eventElement = document.createElement('div');
+                        eventElement.className = 'event';
+
+                        const team1 = event.T1[0];
+                        const team2 = event.T2[0];
+                        
+                        const score = (event.Eps !== 'NS' && typeof event.Tr1 !== 'undefined') 
+                                      ? `${event.Tr1} - ${event.Tr2}` 
+                                      : '-';
+
+                        eventElement.innerHTML = `
+                            <div class="team team1">
+                                <span class="team-name">${team1.Nm}</span>
+                                ${team1.Img ? `<img src="https://lsm-static-prod.livescore.com/medium/${team1.Img}" alt="${team1.Nm}" onerror="this.style.display='none'">` : ''}
+                            </div>
+                            <div class="match-details">
+                                <div class="time">${formatTime(event.Esd)}</div>
+                                <div class="score">${score}</div>
+                                <div class="status">${getStatus(event.Eps, event.Etm)}</div>
+                            </div>
+                            <div class="team team2">
+                                ${team2.Img ? `<img src="https://lsm-static-prod.livescore.com/medium/${team2.Img}" alt="${team2.Nm}" onerror="this.style.display='none'">` : ''}
+                                <span class="team-name">${team2.Nm}</span>
+                            </div>`;
+                        
+                        eventElement.addEventListener('click', () => showModal(event, stage));
+                        eventsContainer.appendChild(eventElement);
+                    });
+                }
+                stageElement.innerHTML = stageHeaderHTML;
+                stageElement.appendChild(eventsContainer);
+                container.appendChild(stageElement);
+            });
+        }
+
+        function setupFilters() {
+            document.querySelectorAll('.status-filters button').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    document.querySelector('.status-filters button.active').classList.remove('active');
+                    e.target.classList.add('active');
+                    applyFilters();
+                });
+            });
+
+            document.getElementById('league-filter').addEventListener('change', applyFilters);
+            document.getElementById('date-filter').addEventListener('change', applyFilters);
+            
+            document.getElementById('clear-filters').addEventListener('click', () => {
+                 document.querySelector('.status-filters button.active').classList.remove('active');
+                 document.getElementById('filter-all').classList.add('active');
+                 document.getElementById('league-filter').value = 'all';
+                 document.getElementById('date-filter').value = '';
+                 if (allMatchData) {
+                     renderData(allMatchData, document.getElementById('container'));
+                 }
+            });
+        }
+
+        function applyFilters() {
+            if (!allMatchData) return;
+
+            const statusFilter = document.querySelector('.status-filters button.active').id.replace('filter-', '');
+            const leagueFilter = document.getElementById('league-filter').value;
+            const dateFilter = document.getElementById('date-filter').value;
+
+            let filteredStages = JSON.parse(JSON.stringify(allMatchData.Stages));
+
+            // 1. Filter by League
+            if (leagueFilter !== 'all') {
+                filteredStages = filteredStages.filter(stage => stage.Snm === leagueFilter);
+            }
+
+            // 2. Filter by Status and Date
+            filteredStages = filteredStages.map(stage => {
+                if (stage.Events) {
+                    stage.Events = stage.Events.filter(event => {
+                        const matchDate = String(event.Esd).substring(0, 8);
+                        const formattedDateFilter = dateFilter.replace(/-/g, '');
+
+                        const dateMatch = !dateFilter || matchDate === formattedDateFilter;
+                        
+                        const finishedStatuses = ['FT', 'AET', 'AP'];
+                        
+                        let statusMatch = true;
+                        if (statusFilter === 'live') {
+                            statusMatch = !['NS', ...finishedStatuses, 'Postp.'].includes(event.Eps) && event.Eps !== 'HT';
+                        } else if (statusFilter === 'upcoming') {
+                            statusMatch = event.Eps === 'NS';
+                        } else if (statusFilter === 'finished') {
+                            statusMatch = finishedStatuses.includes(event.Eps);
+                        }
+
+                        return dateMatch && statusMatch;
+                    });
+                }
+                return stage;
+            }).filter(stage => stage.Events && stage.Events.length > 0);
+
+            renderData({ Stages: filteredStages }, document.getElementById('container'));
+        }
+
+        function setupModal() {
+            const modal = document.getElementById('matchModal');
+            const closeButton = document.querySelector('.close-button');
+            const closeModal = () => {
+                modal.style.display = 'none';
+                document.body.classList.remove('modal-open');
+            };
+            closeButton.addEventListener('click', closeModal);
+            window.addEventListener('click', (event) => {
+                if (event.target == modal) closeModal();
+            });
+        }
+
+        function showModal(event, stage) {
+            const modal = document.getElementById('matchModal');
+            const modalBody = document.getElementById('modal-body');
+            
+            const team1 = event.T1[0];
+            const team2 = event.T2[0];
+            const score = (event.Eps !== 'NS' && typeof event.Tr1 !== 'undefined') 
+                          ? `${event.Tr1} - ${event.Tr2}` 
+                          : '-';
+
+            modalBody.innerHTML = `
+                <h3>${stage.Cnm} - ${stage.Snm}</h3>
+                <div class="modal-teams">
+                    <div class="modal-team">
+                        ${team1.Img ? `<img src="https://lsm-static-prod.livescore.com/medium/${team1.Img}" alt="${team1.Nm}">` : ''}
+                        <p>${team1.Nm}</p>
+                    </div>
+                    <div class="modal-score">${score}</div>
+                    <div class="modal-team">
+                        ${team2.Img ? `<img src="https://lsm-static-prod.livescore.com/medium/${team2.Img}" alt="${team2.Nm}">` : ''}
+                        <p>${team2.Nm}</p>
+                    </div>
+                </div>
+                <div class="modal-details">
+                    <p><strong>Time:</strong> ${formatTime(event.Esd)} | <strong>Status:</strong> ${getStatus(event.Eps, event.Etm)}</p>
+                    ${event.ErnInf ? `<p><strong>Round:</strong> ${event.ErnInf}</p>` : ''}
+                </div>
+                <div class="broadcasters">
+                    ${renderMediaInfo(event.Media)}
+                </div>
+            `;
+            
+            modal.style.display = 'block';
+            document.body.classList.add('modal-open');
+        }
+
+        function renderMediaInfo(media) {
+            if (!media || !media['112'] || media['112'].length === 0) {
+                return '<h4>Broadcasters</h4><p>No broadcaster information available.</p>';
+            }
+
+            let mediaHTML = '<h4>Broadcasters & TV Channels</h4><ul>';
+            media['112'].forEach(channel => {
+                const countries = channel.allowedCountries ? `(${channel.allowedCountries.join(', ')})` : '';
+                mediaHTML += `<li>${channel.eventId} ${countries}</li>`;
+            });
+            mediaHTML += '</ul>';
+            return mediaHTML;
+        }
+
+        function formatTime(esd) {
+            const s = String(esd);
+            if (s.length >= 12) {
+                const hour = s.substring(8, 10);
+                const minute = s.substring(10, 12);
+                return `${hour}:${minute}`;
+            }
+            return 'TBD';
+        }
+
+        function getStatus(eps, etm) {
+            const statusMap = {
+                'NS': 'Not Started', 'FT': 'Full Time', 'HT': 'Half Time',
+                'AP': 'After Penalties', 'AET': 'After Extra Time', 'Postp.': 'Postponed'
+            };
+
+            if (statusMap[eps]) return statusMap[eps];
+            if (!isNaN(parseInt(eps, 10))) return `${eps}'`;
+            return eps; 
+        }
+    </script>
+</body>
+</html>
